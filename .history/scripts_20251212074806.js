@@ -1,0 +1,414 @@
+document.addEventListener('DOMContentLoaded', function () {
+
+    // --- KONFIGURASI UTAMA ---
+    const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyghy6297AYj3Rmrl6Eosq6VjPKz79v9ZrR4VCQo8-LqyxwmjId2xMZX87Slxq1A7HD/exec";
+
+    const TIME_LIMIT_MINUTES = 15;
+    const QUESTIONS_TO_DISPLAY = 30;
+    const MAX_VIOLATIONS = 3; // Batas maksimal nyontek (pindah tab)
+
+    // --- STATE ---
+    let studentName = "";
+    let timeRemaining = TIME_LIMIT_MINUTES * 60;
+    let timerInterval;
+    let isQuizActive = false;
+    let selectedQuestions = [];
+    let violationCount = 0; // Hitungan pelanggaran
+
+    // --- DATABASE SOAL (CONTOH) ---
+    const questionBank = [
+        {
+            id: "q1",
+            question: "Pada rapat dewan guru, Kepala Sekolah meminta 3 orang guru untuk mengikuti pelatihan. Kegiatan pelatihan ini sesuai dengan salah satu dari kode etik guru yaitu Melaksanakan tugas mengajar dengan penuh tanggung jawab dan profesionalisme. Namun ada salah seorang guru yang ditunjuk untuk mengikuti pelatihan menolak secara keras kegiatan tersebut dengan alasan pribadi dan cenderung kurang tepat. Tindakan Anda sebagai sesama rekan guru adalah ...",
+            options: {
+                A: "memaklumi alasan guru tersebut mengingat karaktemya yang keras dan tidak mau mengikuti perintah",
+                B: "melakukan pendekatan dan komunikasi pribadi kepada guru yang menolak pelatihan dengan mengingatkan akan profesinya sebagai guru dan kode etik yang harus diikuti",
+                C: "memberikan waktu kepada guru tersebut untuk bisa menerima tugas pelatihan yang diberikan dan menyelesaikan tugas-tugas yang terpenting dahulu",
+                D: "meminta kepala sekolah untuk memberikan alternatif kegiatan lain yang bisa diterima oleh guru tersebut",
+                E: "memberikan alternatif alasan yang diajukan agar relevan dengan profesinya sebagai guru"
+            },
+            correctAnswer: "B",
+            explanation: "Jawaban yang paling tepat adalah B. Sebagai rekan sejawat, kita memiliki peran untuk saling mengingatkan dalam kebaikan dan profesionalisme (Kompetensi Sosial & Kepribadian). \n\n1. Opsi B menunjukkan sikap asertif dan kepedulian. Pendekatan pribadi (komunikasi persuasif) dilakukan agar rekan tersebut tidak merasa digurui di depan umum, namun tetap disadarkan akan kewajibannya untuk mengembangkan diri sesuai Kode Etik Guru.\n2. Opsi A dan C merupakan tindakan pembiaran (pasif) yang tidak menyelesaikan masalah pelanggaran etika.\n3. Opsi D melangkahi wewenang kepala sekolah dan membenarkan penolakan tanpa dasar yang kuat.\n4. Opsi E mengajarkan ketidakjujuran/manipulasi.\n\nInti dari soal ini adalah bagaimana Anda mempengaruhi rekan kerja untuk kembali ke jalur profesional tanpa menimbulkan konflik."
+        },
+        {
+            id: "q2",
+            question: "Seorang guru memberikan tugas kepada mahasiswa untuk membuat modul pembelajaran tentang sistem operasi yang mencakup penjadwalan CPU dan manajemen memori. Modul tersebut harus dapat digunakan oleh siswa dengan berbagai tingkat pemahaman teknologi. Langkah mana yang paling tepat dalam mendesain modul tersebut?",
+            options: {
+                A: "Menyertakan latihan soal interaktif yang mencakup skenario penjadwalan CPU",
+                B: "Menambahkan teori penjadwalan CPU tanpa contoh nyata",
+                C: "Menggunakan studi kasus untuk menunjukkan manajemen memori dalam sistem operasi populer",
+                D: "Menghindari penggunaan ilustrasi untuk menjaga kesederhanaan materi",
+                E: "Menyediakan panduan langkah-demi-langkah untuk konfigurasi manajemen memori di berbagai sistem operasi"
+            },
+            correctAnswer: "C",
+            explanation: "Jawaban yang paling tepat adalah C. Materi Sistem Operasi (seperti manajemen memori dan CPU) bersifat abstrak dan sulit dibayangkan oleh pemula.\n\n1. Menggunakan **Studi Kasus (Opsi C)** pada OS populer (seperti Android atau Windows) adalah pendekatan Kontekstual (Contextual Teaching and Learning). Ini memungkinkan siswa dengan pemahaman rendah untuk melihat relevansi ('oh, ini alasan HP saya lemot'), sementara siswa tingkat lanjut bisa menganalisis teknisnya.\n2. Opsi A baik sebagai evaluasi, namun bukan langkah desain utama untuk pemahaman konsep awal.\n3. Opsi B dan D sangat tidak disarankan karena materi abstrak wajib dibantu dengan contoh konkret dan visualisasi.\n4. Opsi E terlalu teknis (prosedural) dan mungkin terlalu sulit bagi siswa dengan pemahaman dasar."
+        },
+        {
+            id: "q3",
+            question: "Pada pembelajaran di kelas dengan menerapkan metode Case-Based Learning, Anda sebagai guru memberikan contoh kasus yang terjadi di lapangan yang berkaitan dengan materi tersebut. Pembelajaran dilanjutkan dengan diskusi kelompok yang membahas mengenai kasus yang disampaikan. Saat pemaparan hasil diskusi, ada dua kelompok yang berbeda pendapat mengenai penyebab dan cara menyelesaikan kasus tersebut. Kedua kelompok mempunyai argumen yang menurut mereka kuat sehingga kelompok lainnya dianggap salah. Sebagai guru, tindakan yang dapat dilakukan adalah ...",
+            options: {
+                A: "memilih bersikap netral terhadap kedua kelompok karena ada unsur kebenaran dari argumen yang disampaikan oleh kedua kelompok tersebut",
+                B: "membiarkan kedua kelompok saling berargumen mempertahankan pendapatnya masing-masing karena kedua kelompok memiliki alasan yang kuat dan sebagai bentuk kebebasan berpendapat",
+                C: "meminta salah satu kelompok mengalah karena argumen yang disampaikan oleh kelompok lainnya dirasa lebih rasional karena didasarkan pada informasi yang jelas dan terpercaya",
+                D: "menyampaikan kepada kedua kelompok kekurangan dan kelebihan argumen yang disampaikan oleh masing-masing kelompok sehingga kedua kelompok dapat menerima pendapat dari kelompok lainnya",
+                E: "meminta kedua kelompok untuk menyampaikan alasannya dengan jelas menggunakan referensi yang dapat dipercaya sehingga kedua kelompok dapat menerima kebenaran dari kelompok lainnya"
+            },
+            correctAnswer: "D",
+            explanation: "Jawaban yang paling tepat adalah D. Dalam model Case-Based Learning (CBL) atau Problem-Based Learning (PBL), peran guru adalah sebagai fasilitator dan moderator.\n\n1. **Analisis Opsi D (Benar):** Guru bertindak menjembatani perbedaan dengan menyoroti sisi positif (kelebihan) dan celah (kekurangan) dari argumen kedua belah pihak. Ini adalah proses *sintesis*. Tujuannya agar siswa tidak hanya merasa 'benar sendiri', tetapi memahami perspektif lain dan belajar berpikir kritis secara objektif.\n2. **Analisis Opsi A & B (Salah):** Sikap netral pasif atau membiarkan debat tanpa arah tidak memberikan konklusi pembelajaran (learning outcome) yang jelas. Siswa bisa pulang dengan kebingungan.\n3. **Analisis Opsi C (Salah):** Meminta siswa mengalah mematikan motivasi dan nalar kritis. Guru tidak boleh memihak secara subjektif tanpa bedah argumen.\n4. **Analisis Opsi E (Pengecoh):** Meminta referensi itu bagus, tetapi dalam situasi *deadlock* (jalan buntu) di mana kedua tim sudah merasa kuat, guru harus turun tangan untuk meluruskan dan memadukan pandangan, bukan sekadar meminta siswa bicara lagi."
+        },
+        {
+            id: "q4",
+            question: "Pada saat guru mengajar di kelas, diperoleh sikap siswa yang kurang fokus terhadap materi yang dijelaskan oleh guru di depan kelas. Untuk mengatasi permasalahan tersebut, guru tersebut harus mampu menerapkan keterampilan memberi penguatan dalam proses pembelajaran. Bentuk keterampilan memberi penguatan yang dapat dilakukan oleh guru adalah berupa ...",
+            options: {
+                A: "ungkapan verbal, mendekati, sentuhan, kegiatan yang menyenangkan, dan simbol",
+                B: "pemberian acuan, pemusatan, pemindahan giliran, penyebaran, pemberian waktu berpikir dan tuntunan",
+                C: "kesenyapan, suara, mimik dan gerak, kontak pandang, dan perubahan posisi",
+                D: "kejelasan, penggunaan contoh, pengorganisasian, penekanan, balikan, ajukan pertanyaan, dan ketepatan maksud",
+                E: "mengulangi jawaban siswa, menjawab pertanyaan sendiri, dan menentukan siswa menjawab"
+            },
+            correctAnswer: "A",
+            explanation: "Jawaban yang benar adalah A. Dalam teori Microteaching, keterampilan memberi penguatan (Reinforcement Skills) bertujuan untuk meningkatkan perhatian dan memotivasi siswa.\n\nKomponen penguatan meliputi:\n1. **Verbal:** Pujian ('Bagus', 'Tepat sekali').\n2. **Gestural/Mimik:** Acungan jempol, senyuman.\n3. **Mendekati (Proximity):** Guru berjalan mendekati siswa yang kurang fokus atau yang berprestasi.\n4. **Sentuhan (Contact):** Menepuk pundak (secara wajar dan etis).\n5. **Kegiatan Menyenangkan:** Memberi games atau ice breaking.\n6. **Simbol:** Memberi bintang atau nilai tambahan.\n\nAnalisis Opsi lain:\n- B adalah komponen Keterampilan Bertanya.\n- C adalah komponen Keterampilan Mengadakan Variasi.\n- D adalah komponen Keterampilan Menjelaskan."
+        },
+        {
+            id: "q5",
+            question: "Seorang guru menjelaskan tentang traffic shaping dalam manajemen bandwidth. Teknik ini digunakan untuk mengoptimalkan penggunaan bandwidth di jaringan. Manakah dari pernyataan berikut yang paling tepat menggambarkan traffic shaping?",
+            options: {
+                A: "Bagaimana traffic shaping membatasi kecepatan transfer data untuk aplikasi tertentu?",
+                B: "Apa tujuan dari traffic shaping dalam jaringan komputer?",
+                C: "Bagaimana traffic shaping dapat meningkatkan kinerja jaringan?",
+                D: "Apa perbedaan antara traffic shaping dan bandwidth throttling?",
+                E: "Mengapa traffic shaping penting untuk manajemen bandwidth di jaringan sekolah?"
+            },
+            correctAnswer: "A",
+            explanation: "Jawaban yang paling tepat adalah A. \n\nPenjelasan: Traffic Shaping (pembentukan lalu lintas) adalah teknik manajemen bandwidth yang bekerja dengan cara **membatasi** (limiting) atau menahan (buffering) paket data yang keluar agar sesuai dengan kecepatan yang diinginkan. \n\n1. Opsi A secara spesifik menyoroti mekanisme kerja Traffic Shaping yaitu 'membatasi kecepatan transfer data' untuk aplikasi/layanan tertentu agar bandwidth tidak habis oleh satu pengguna saja.\n2. Opsi B, C, dan E lebih berbicara tentang tujuan dan dampak, bukan deskripsi teknis cara kerjanya.\n3. Opsi D membahas perbandingan, bukan definisi langsung."
+        },
+        {
+            id: "q6",
+            question: "Dengan membaca lembar refleksi peserta didik, pendidik memperoleh umpan balik terhadap keefektifan proses pembelajarannya, dan dapat menyampaikan umpan balik mengenai apa yang sudah dilakukan dengan baik oleh peserta didik serta saran untuk hal-hal yang perlu diperbaiki. Berikut ini disajikan beberapa pertanyaan dalam lembar refleksi sebagai berikut:\n1) Apa saja yang telah kamu pelajari?\n2) Apa yang paling kamu kuasai?\n3) Bagaimana caramu belajar untuk menguasai bab ini?\n4) Apa yang kamu sukai dari kegiatan belajar yang sudah kamu lakukan dalam mempelajari bab ini?\n5) Pengetahuan apa yang kamu kuasai sebelumnya?\n6) Apa keterkaitan antara bab materi kegiatan belajar sebelumnya dengan kegiatan ini?\n\nDiantara pertanyaan tersebut di atas, manakah yang dianggap paling tepat digunakan oleh guru dalam lembar refleksi yaitu ...1. Apa saja yang telah kamu pelajan?, 2. Apa yang paling  kamu kuasai? , 3. Bagaimana caramu belajar untuk  menguasai bab ini?, 4. ",
+            options: {
+                A: "1, 2, 3, 5",
+                B: "3, 4, 5, 6",
+                C: "2, 3, 4, 5",
+                D: "2, 3, 4, 6",
+                E: "1, 2, 3, 4"
+            },
+            correctAnswer: "E",
+            explanation: "Jawaban yang paling tepat adalah E (1, 2, 3, 4). \n\nPenjelasan: Refleksi akhir pembelajaran bertujuan untuk melihat 'potret' proses yang BARU SAJA terjadi.\n- Poin 1 & 2 (Apa yang dipelajari/dikuasai): Mengukur ketercapaian tujuan pembelajaran (Kognitif).\n- Poin 3 (Cara belajar): Mengukur strategi belajar siswa (Metakognitif).\n- Poin 4 (Apa yang disukai): Mengukur keterlibatan emosional/minat siswa (Afektif).\n\nMengapa poin 5 dan 6 kurang tepat untuk refleksi akhir?\n- Poin 5 (Pengetahuan sebelumnya) adalah ranah Asesmen Diagnostik/Apersepsi yang dilakukan DI AWAL, bukan di akhir.\n- Poin 6 (Keterkaitan materi) adalah ranah transfer knowledge/elaborasi, bukan murni refleksi diri siswa terhadap proses belajarnya."
+        }
+    ];
+    // --- ELEMEN DOM ---
+    const btnStart = document.getElementById('btnStart');
+    const startScreen = document.getElementById('startScreen');
+    const quizInterface = document.getElementById('quizInterface');
+    const inputNama = document.getElementById('inputNama');
+
+    // ==========================================
+    // 🔥 FITUR ANTI-CHEAT (ANTI NYONTEK) 🔥
+    // ==========================================
+
+    // 1. Mencegah Klik Kanan (Context Menu)
+    document.addEventListener('contextmenu', event => event.preventDefault());
+
+    // 2. Mencegah Copy, Cut, Paste, dan Select
+    document.addEventListener('copy', event => event.preventDefault());
+    document.addEventListener('cut', event => event.preventDefault());
+    document.addEventListener('paste', event => event.preventDefault());
+    document.addEventListener('dragstart', event => event.preventDefault());
+
+    // Mencegah select text (CSS style injection lewat JS)
+    const style = document.createElement('style');
+    style.innerHTML = `
+        body { -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none; }
+        input { -webkit-user-select: auto; -moz-user-select: auto; -ms-user-select: auto; user-select: auto; }
+    `;
+    document.head.appendChild(style);
+
+    // 3. Deteksi Pindah Tab / Minimize Browser
+    document.addEventListener("visibilitychange", function () {
+        if (document.hidden && isQuizActive) {
+            handleViolation("Membuka tab lain atau minimize browser.");
+        }
+    });
+
+    // 4. Deteksi Kehilangan Fokus (Klik aplikasi lain di split screen)
+    window.addEventListener("blur", function () {
+        if (isQuizActive) {
+            // Kita beri sedikit delay agar tidak terlalu sensitif pada klik tidak sengaja
+            setTimeout(() => {
+                if (document.activeElement.tagName === "IFRAME") return; // Abaikan jika klik iframe
+                // handleViolation("Keluar dari area kuis."); // Opsional: aktifkan jika ingin super ketat
+            }, 500);
+        }
+    });
+
+    function handleViolation(reason) {
+        if (!isQuizActive) return;
+
+        violationCount++;
+        const sisa = MAX_VIOLATIONS - violationCount;
+
+        if (sisa > 0) {
+            alert(`⚠️ PERINGATAN PELANGGARAN! ⚠️\n\nAnda terdeteksi: ${reason}\n\nJangan coba-coba membuka Google, Tab Baru, atau Aplikasi lain.\nSisa toleransi: ${sisa} kali lagi sebelum didiskualifikasi!`);
+        } else {
+            alert(`⛔ DISKUALIFIKASI ⛔\n\nAnda telah melanggar aturan berulang kali.\nJawaban Anda akan otomatis dikunci dan dikirim.`);
+            finishQuiz(true, "Diskualifikasi (Curang)");
+        }
+    }
+
+    // ==========================================
+    // END FITUR ANTI-CHEAT
+    // ==========================================
+
+    btnStart.addEventListener('click', function () {
+        const namaValue = inputNama.value.trim();
+
+        if (namaValue === "") {
+            alert("⚠️ Harap isi NAMA LENGKAP sebelum memulai!");
+            inputNama.focus();
+            return;
+        }
+
+        studentName = namaValue;
+
+        // Reset Pelanggaran
+        violationCount = 0;
+
+        startScreen.style.display = 'none';
+        quizInterface.style.display = 'block';
+        isQuizActive = true;
+
+        // Masuk Fullscreen (Opsional - agar lebih fokus)
+        openFullscreen();
+
+        initQuizData();
+        renderQuiz();
+        checkCompletion();
+        startTimer();
+    });
+
+    /* Helper Fullscreen */
+    function openFullscreen() {
+        const elem = document.documentElement;
+        if (elem.requestFullscreen) { elem.requestFullscreen().catch(err => { }); }
+        else if (elem.webkitRequestFullscreen) { elem.webkitRequestFullscreen(); }
+        else if (elem.msRequestFullscreen) { elem.msRequestFullscreen(); }
+    }
+
+    // --- ANTI REFRESH ---
+    window.addEventListener('beforeunload', function (e) {
+        if (isQuizActive) {
+            e.preventDefault();
+            e.returnValue = '';
+        }
+    });
+
+    // --- FUNGSI QUIZ ENGINE ---
+    function initQuizData() {
+        if (questionBank.length < QUESTIONS_TO_DISPLAY) {
+            selectedQuestions = [...questionBank];
+        } else {
+            let shuffled = [...questionBank];
+            for (let i = shuffled.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+            }
+            selectedQuestions = shuffled.slice(0, QUESTIONS_TO_DISPLAY);
+        }
+    }
+
+    function renderQuiz() {
+        const quizContainer = document.getElementById('quiz-container');
+        let htmlOutput = '';
+        selectedQuestions.forEach((data, index) => {
+            const questionNumber = (index + 1).toString().padStart(2, '0');
+            const uniqueName = `q_${data.id}`;
+
+            htmlOutput += `
+                <div class="question-card" id="${data.id}">
+                    <div class="question-title">
+                        <span class="q-number">#${questionNumber}</span>
+                        <h3>${data.question}</h3>
+                    </div>
+                    <div class="options-group">`;
+            for (const [key, value] of Object.entries(data.options)) {
+                htmlOutput += `
+                    <label class="option">
+                        <input type="radio" name="${uniqueName}" value="${key}" onchange="checkCompletion()">
+                        <span class="checkmark"></span>
+                        <span class="text">${value}</span>
+                    </label>`;
+            }
+            htmlOutput += `
+                    </div>
+                    <div class="feedback"></div>
+                    <div class="explanation-box">
+                        <div style="font-weight:600; margin-bottom:5px; color:#4f46e5;">💡 PEMBAHASAN</div>
+                        ${data.explanation}
+                    </div>
+                </div>`;
+        });
+        quizContainer.innerHTML = htmlOutput;
+    }
+
+    window.checkCompletion = function () {
+        const totalQuestions = selectedQuestions.length;
+        const answeredCount = document.querySelectorAll('#quizForm input[type="radio"]:checked').length;
+        const submitBtn = document.getElementById('submitBtn');
+
+        const percentage = Math.round((answeredCount / totalQuestions) * 100);
+        document.getElementById('progressBar').style.width = percentage + '%';
+        document.getElementById('progress-text').innerText = percentage + '%';
+
+        if (answeredCount === totalQuestions) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = `<span>Kirim Jawaban</span><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"></path></svg>`;
+        } else {
+            submitBtn.disabled = true;
+            submitBtn.innerText = `Selesaikan ${totalQuestions - answeredCount} soal lagi...`;
+        }
+    };
+
+    function startTimer() {
+        const timeDisplay = document.getElementById('timeDisplay');
+        const timerPill = document.getElementById('timerPill');
+
+        timerInterval = setInterval(() => {
+            if (!isQuizActive) { clearInterval(timerInterval); return; }
+
+            const minutes = Math.floor(timeRemaining / 60);
+            const seconds = timeRemaining % 60;
+            timeDisplay.innerText = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+
+            if (timeRemaining <= 60) timerPill.classList.add('timer-critical');
+            if (timeRemaining <= 0) {
+                clearInterval(timerInterval);
+                finishQuiz(true, "Waktu Habis");
+            }
+            timeRemaining--;
+        }, 1000);
+    }
+
+    // --- FUNGSI KIRIM KE GOOGLE SHEET ---
+    function sendDataToGoogleSheet(finalScore, statusNote = "") {
+        const submitBtn = document.getElementById('submitBtn');
+        if (submitBtn) submitBtn.innerText = "Menyimpan Nilai...";
+
+        // Menambahkan status pelanggaran jika ada
+        let statusKirim = statusNote;
+        if (violationCount > 0) {
+            statusKirim += ` (Terdeteksi pindah tab ${violationCount}x)`;
+        }
+
+        const payload = {
+            nama: studentName,
+            nilai: finalScore,
+            status: statusKirim // Pastikan di Google Script kolomnya ditangani atau digabung
+        };
+
+        // Note: Google Script Anda mungkin perlu disesuaikan untuk menerima parameter tambahan jika mau, 
+        // tapi jika tidak, kirim 'nama' dan 'nilai' saja sudah cukup.
+
+        fetch(GOOGLE_SCRIPT_URL, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        }).then(() => {
+            console.log("Data terkirim ke server.");
+        }).catch(error => {
+            console.error('Gagal kirim:', error);
+        });
+    }
+
+    // --- SELESAI & HITUNG SKOR ---
+    const submitBtn = document.getElementById('submitBtn');
+    const modal = document.getElementById('resultModal');
+
+    // Menambahkan parameter 'reason' untuk mengetahui kenapa kuis selesai (Waktu habis / Curang / Selesai normal)
+    function finishQuiz(forceStop = false, reason = "Selesai") {
+        isQuizActive = false;
+        clearInterval(timerInterval);
+
+        let score = 0;
+        const form = document.getElementById('quizForm');
+
+        selectedQuestions.forEach(data => {
+            const uniqueName = `q_${data.id}`;
+            const userAnswer = form.elements[uniqueName]?.value;
+            const card = document.getElementById(data.id);
+            const feedbackDiv = card.querySelector('.feedback');
+            const explanationBox = card.querySelector('.explanation-box');
+
+            const inputs = card.querySelectorAll('input');
+            inputs.forEach(inp => { inp.disabled = true; inp.parentElement.classList.add('disabled'); });
+
+            if (userAnswer === data.correctAnswer) {
+                score++;
+                if (userAnswer) card.querySelector(`input[value="${userAnswer}"]`).parentElement.classList.add('correct-highlight');
+                feedbackDiv.innerHTML = '<span style="color: var(--success);">✓ Benar</span>';
+            } else {
+                if (userAnswer) card.querySelector(`input[value="${userAnswer}"]`).parentElement.classList.add('wrong-highlight');
+                const correct = card.querySelector(`input[value="${data.correctAnswer}"]`);
+                if (correct) correct.parentElement.classList.add('correct-highlight');
+                feedbackDiv.innerHTML = `<span style="color: var(--error);">✗ Salah. (Jwb: ${data.correctAnswer})</span>`;
+            }
+            explanationBox.style.display = 'block';
+        });
+
+        const finalScore = Math.round((score / selectedQuestions.length) * 100);
+
+        sendDataToGoogleSheet(finalScore, reason);
+        showResultModal(finalScore, score, selectedQuestions.length, reason);
+
+        if (submitBtn) submitBtn.style.display = 'none';
+
+        const restartBtn = document.getElementById('restartBtn');
+        if (restartBtn) restartBtn.style.display = 'flex';
+
+        const timerContainer = document.getElementById('timerContainer');
+        if (timerContainer) timerContainer.style.display = 'none';
+
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    if (submitBtn) {
+        submitBtn.addEventListener('click', () => {
+            const answered = document.querySelectorAll('#quizForm input[type="radio"]:checked').length;
+            if (answered < selectedQuestions.length) return;
+
+            if (confirm("Yakin ingin mengumpulkan jawaban?")) {
+                finishQuiz(false, "Selesai Normal");
+            }
+        });
+    }
+
+    function showResultModal(finalScore, correct, total, reason) {
+        document.getElementById('scoreText').innerText = finalScore;
+
+        let statusBadge = "";
+        if (reason.includes("Curang")) {
+            statusBadge = `<br><span style="color:red; font-size:0.8em; font-weight:bold;">(DISKUALIFIKASI)</span>`;
+        }
+
+        document.getElementById('scoreDetail').innerHTML = `
+            <div style="margin-bottom:5px; color:#6366f1;">${studentName}</div>
+            Benar <b>${correct}</b> dari <b>${total}</b> soal.${statusBadge}
+        `;
+        const badge = document.getElementById('scoreBadge');
+
+        if (finalScore >= 80) { badge.style.backgroundColor = "#d1fae5"; badge.style.color = "#065f46"; }
+        else if (finalScore >= 60) { badge.style.backgroundColor = "#ffedd5"; badge.style.color = "#c2410c"; }
+        else { badge.style.backgroundColor = "#fee2e2"; badge.style.color = "#b91c1c"; }
+
+        modal.style.display = "block";
+    }
+
+    const closeBtn = document.querySelector('.close-btn');
+    if (closeBtn) closeBtn.onclick = () => modal.style.display = "none";
+
+    const reviewBtn = document.getElementById('reviewBtn');
+    if (reviewBtn) reviewBtn.onclick = () => { modal.style.display = "none"; window.scrollTo(0, 0); };
+
+    const restartBtn = document.getElementById('restartBtn');
+    if (restartBtn) restartBtn.onclick = () => location.reload();
+});
