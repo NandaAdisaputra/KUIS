@@ -3,8 +3,8 @@ document.addEventListener('DOMContentLoaded', function () {
     // --- KONFIGURASI UTAMA ---
     const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyghy6297AYj3Rmrl6Eosq6VjPKz79v9ZrR4VCQo8-LqyxwmjId2xMZX87Slxq1A7HD/exec";
 
-    const TIME_LIMIT_MINUTES = 15;
-    const QUESTIONS_TO_DISPLAY = 30;
+    const TIME_LIMIT_MINUTES = 5;
+    const QUESTIONS_TO_DISPLAY = 5;
     const MAX_VIOLATIONS = 3; // Batas maksimal nyontek (pindah tab)
 
     // --- STATE ---
